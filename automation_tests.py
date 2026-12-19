@@ -1,14 +1,8 @@
-"""
-LMS Library Management System - Automated Test Suite
-Framework : Python unittest + subprocess
-Author    : Muhammad Ahmad Khokhar & Muhammad Waqas
-Course    : Software Quality Engineering - Riphah International University
-Run       : python -m pytest automation_tests.py -v --tb=short
-            OR python -m unittest discover -v
-Note      : Requires LMS.exe compiled from main.cpp on Windows.
-            Linux users: remove #include<conio.h>, <windows.h>, replace system("cls") with system("clear"), boolean->bool
-"""
+"""Build LMS first, then run python -m unittest automation_tests."""
 
+
+import secrets
+import tempfile
 import unittest
 import subprocess
 import os
@@ -24,8 +18,15 @@ if os.name == 'nt':
 else:
     EXE_PATH = "./LMS"
 
-LMS_FILE  = "LMS.txt"
-RENT_FILE = "RentBook.txt"
+EXE_PATH = os.path.abspath(EXE_PATH)
+FIXTURES = tempfile.TemporaryDirectory()
+LMS_FILE = os.path.join(FIXTURES.name, "LMS.txt")
+RENT_FILE = os.path.join(FIXTURES.name, "RentBook.txt")
+TEST_PASSWORD = secrets.token_hex(16)
+
+
+def tearDownModule():
+    FIXTURES.cleanup()
 TIMEOUT   = 15                 # seconds per test
 
 # Sample library data for test setup
@@ -41,11 +42,13 @@ SAMPLE_RENTS = """Ali Ahmed,03001234567,2024-01-01,2024-01-08,Clean Code,1001,7,
 # ==============================================================================
 # HELPER FUNCTIONS
 # ==============================================================================
-def run_lms(input_str, timeout=TIMEOUT):
+def run_lms(input_str, timeout=TIMEOUT, configured=TEST_PASSWORD):
     """Run LMS executable with given stdin input; return stdout as string."""
     try:
         result = subprocess.run(
             [EXE_PATH],
+            cwd=FIXTURES.name,
+            env=dict(os.environ, LMS_ADMIN_PASSWORD=configured),
             input=input_str,
             capture_output=True,
             text=True,
@@ -86,12 +89,16 @@ class TestAdminLogin(unittest.TestCase):
 
     def test_valid_admin_login(self):
         """ATC-001: Valid credentials show Admin menu."""
-        out = run_lms("1\nahmad\npass\n7\n3\n")
+        out = run_lms(f"1\nahmad\n{TEST_PASSWORD}\n7\n3\n")
         assert_output_contains(self, out, "Welcome to Admin", "ATC-001")
+
+    def test_unconfigured_admin(self):
+        out = run_lms("1\nahmad\n\n3\n", configured="")
+        self.assertIn("Invalid Username OR Password", out)
 
     def test_invalid_username(self):
         """ATC-002: Wrong username shows error."""
-        out = run_lms("1\nwronquser\npass\nn\n3\n")
+        out = run_lms(f"1\nwronquser\n{TEST_PASSWORD}\nn\n3\n")
         assert_output_contains(self, out, "Invalid Username OR Password", "ATC-002")
 
     def test_invalid_password(self):
@@ -113,31 +120,31 @@ class TestAddBook(unittest.TestCase):
 
     def test_add_book_valid(self):
         """ATC-005: Valid book addition succeeds."""
-        inp = "1\nahmad\npass\n1\n1\nClean Code Test\nRobert Martin\n1\n5\nn\n7\n3\n"
+        inp = f"1\nahmad\n{TEST_PASSWORD}\n1\n1\nClean Code Test\nRobert Martin\n1\n5\nn\n7\n3\n"
         out = run_lms(inp)
         assert_output_contains(self, out, "Book added successfully", "ATC-005")
 
     def test_add_book_invalid_author_digit(self):
         """ATC-006: Author with digit triggers validation error."""
-        inp = "1\nahmad\npass\n1\n1\nTest Book\nJohn3\nJohn Doe\n1\n3\nn\n7\n3\n"
+        inp = f"1\nahmad\n{TEST_PASSWORD}\n1\n1\nTest Book\nJohn3\nJohn Doe\n1\n3\nn\n7\n3\n"
         out = run_lms(inp)
         assert_output_contains(self, out, "alphabets", "ATC-006")
 
     def test_add_book_negative_addition(self):
         """ATC-007: Negative addition number rejected."""
-        inp = "1\nahmad\npass\n1\n1\nBook\nAuthor\n-1\n1\n1\nn\n7\n3\n"
+        inp = f"1\nahmad\n{TEST_PASSWORD}\n1\n1\nBook\nAuthor\n-1\n1\n1\nn\n7\n3\n"
         out = run_lms(inp)
         assert_output_contains(self, out, "non-negative", "ATC-007")
 
     def test_add_book_negative_quantity(self):
         """ATC-008: Negative quantity rejected."""
-        inp = "1\nahmad\npass\n1\n1\nBook\nAuthor\n1\n-5\n5\nn\n7\n3\n"
+        inp = f"1\nahmad\n{TEST_PASSWORD}\n1\n1\nBook\nAuthor\n1\n-5\n5\nn\n7\n3\n"
         out = run_lms(inp)
         assert_output_contains(self, out, "non-negative", "ATC-008")
 
     def test_add_book_invalid_category(self):
         """ATC-009: Category out of range rejected."""
-        inp = "1\nahmad\npass\n1\n9\n1\nBook\nAuthor\n1\n3\nn\n7\n3\n"
+        inp = f"1\nahmad\n{TEST_PASSWORD}\n1\n9\n1\nBook\nAuthor\n1\n3\nn\n7\n3\n"
         out = run_lms(inp)
         assert_output_contains(self, out, "Welcome to Admin", "ATC-009")
 
@@ -229,13 +236,13 @@ class TestViewRented(unittest.TestCase):
     def test_view_rented_nonempty(self):
         """ATC-024: Rented records show when file has data."""
         setup_library(rents=SAMPLE_RENTS)
-        out = run_lms("1\nahmad\npass\n6\n\n7\n3\n")
+        out = run_lms(f"1\nahmad\n{TEST_PASSWORD}\n6\n\n7\n3\n")
         assert_output_contains(self, out, "Name:", "ATC-024")
 
     def test_view_rented_empty(self):
         """ATC-025: Empty rent file shows no-records message."""
         setup_library(rents="")
-        out = run_lms("1\nahmad\npass\n6\n\n7\n3\n")
+        out = run_lms(f"1\nahmad\n{TEST_PASSWORD}\n6\n\n7\n3\n")
         assert_output_contains(self, out, "No book Rented", "ATC-025")
 
 

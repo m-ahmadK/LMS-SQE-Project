@@ -20,7 +20,6 @@
 
 using namespace std;
 
-const string ADMIN_PASSWORD = "pass";
 const string ADMIN_NAME = "ahmad";
 const string LibraryFile = "LMS.txt";
 const string RentFile = "RentBook.txt";
@@ -234,6 +233,7 @@ void Library::userMenu() {
 
         int choice;
         if (!(cin >> choice) || choice < 1 || choice > 4) {
+            if (cin.eof()) return;
             cout << "Invalid choice! Try again." << endl;
             cin.clear();
             cin.ignore(10000, '\n');
@@ -264,6 +264,7 @@ void Library::adminMenu() {
 
         int choice;
         if (!(cin >> choice) || choice < 1 || choice > 7) {
+            if (cin.eof()) return;
             cout << "Invalid choice! Try again." << endl;
             cin.clear();
             cin.ignore(10000, '\n');
@@ -771,6 +772,7 @@ void Library::menu() {
         cout << "\t\t\tEnter your choice (1/2/3): ";
         int choice;
         if (!(cin >> choice) || choice < 1 || choice > 3) {
+            if (cin.eof()) return;
             cout << "Invalid choice! Try again." << endl;
             cin.clear(); cin.ignore(10000, '\n');
             continue;
@@ -784,7 +786,8 @@ void Library::menu() {
             cout << "\t\tEnter password: ";
             getline(cin, adminPassword);
             
-            if (adminusername == ADMIN_NAME && adminPassword == ADMIN_PASSWORD) {
+            const char* configured = std::getenv("LMS_ADMIN_PASSWORD");
+            if (configured && *configured && adminusername == ADMIN_NAME && adminPassword == configured) {
                 adminMenu();
             } else {
                 cout << "\nInvalid Username OR Password!" << endl;
